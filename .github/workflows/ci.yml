@@ -8,16 +8,17 @@ on:
 env:
   CARGO_TERM_COLOR: always
 
+# Runs on our own machines, never on GitHub's. A fork PR is refused by the
+# machine itself, whatever it does to this file; the `if` skips it earlier.
 jobs:
   # Hard gate: the code compiles and every unit test passes on the host.
   test:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux-x64]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
+      - name: Toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
       - name: Build
         run: cargo build --locked --verbose
       - name: Test
@@ -34,7 +35,8 @@ jobs:
   # itself, so a broken cross-build is only ever discovered at deploy time
   # without this — exactly the regression class this job guards against.
   cross-build:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux-x64]
     strategy:
       fail-fast: false
       matrix:
@@ -44,11 +46,9 @@ jobs:
           - aarch64-unknown-linux-musl     # Pi 5 / 64-bit
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.target }}
+      - name: Toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
       - name: Install cross
-        run: cargo install cross --locked
+        run: command -v cross || cargo install cross --locked
       - name: Cross build (release)
         run: cross build --release --locked --target ${{ matrix.target }}
